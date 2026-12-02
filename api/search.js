@@ -32,6 +32,7 @@
 
 import { kv } from '@vercel/kv';
 import { waitUntil, getCache } from '@vercel/functions';
+import { tnApiFetch } from './_lib/tiendanube-salida.js';
 
 // Vercel: subir el timeout máximo de la función (Pro lo respeta; en Hobby no daña)
 export const maxDuration = 60;
@@ -460,7 +461,7 @@ async function fetchAllProducts() {
   // Hard-cap por seguridad: 50 páginas = 10k productos
   while (page <= 50) {
     const url = `${TN_BASE}/products?per_page=${PER_PAGE}&page=${page}`;
-    const res = await fetch(url, { headers: TN_HEADERS });
+    const res = await tnApiFetch(url, { headers: TN_HEADERS });
     if (!res.ok) {
       const txt = await res.text().catch(() => '');
       throw new Error(`Tiendanube GET /products page=${page} failed: ${res.status} ${txt}`);
@@ -1126,7 +1127,7 @@ let _catsMem = null;      // { byHandle: { handle: [id] }, hijos: { id: [id] }, 
 async function fetchAllCategories() {
   const all = [];
   for (let page = 1; page <= 20; page++) {
-    const r = await fetch(`${TN_BASE}/categories?per_page=200&page=${page}`, { headers: TN_HEADERS });
+    const r = await tnApiFetch(`${TN_BASE}/categories?per_page=200&page=${page}`, { headers: TN_HEADERS });
     if (r.status === 404) break;   // TN responde 404 cuando la pagina ya no tiene categorias
     if (!r.ok) throw new Error(`Tiendanube GET /categories page=${page} failed: ${r.status}`);
     const batch = await r.json();

@@ -21,6 +21,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { getCache } from '@vercel/functions';
+import { tnApiFetch } from './_lib/tiendanube-salida.js';
 
 const {
   TIENDANUBE_STORE_ID,
@@ -86,7 +87,7 @@ async function fetchOrders(days) {
     const url = `${TN_BASE}/orders?per_page=${PER_PAGE}&page=${page}`
       + `&created_at_min=${encodeURIComponent(since)}`
       + `&fields=${FIELDS}`;
-    const res = await fetch(url, { headers: TN_HEADERS });
+    const res = await tnApiFetch(url, { headers: TN_HEADERS });
     // TN devuelve 404 "Last page is 0" cuando te pasaste de la ultima pagina.
     if (res.status === 404) break;
     if (!res.ok) {

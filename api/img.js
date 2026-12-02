@@ -30,6 +30,7 @@
 ============================================================================= */
 
 import { kv } from '@vercel/kv';
+import { tnApiFetch } from './_lib/tiendanube-salida.js';
 
 export const maxDuration = 30;
 
@@ -93,7 +94,7 @@ export function buscarPorNombre(index, nombre) {
 async function preguntarATiendanube(nombre) {
   if (!TIENDANUBE_STORE_ID || !TIENDANUBE_ACCESS_TOKEN) return '';
   const url = `${TN_BASE}/products?q=${encodeURIComponent(nombre)}&per_page=10&fields=id,name,images`;
-  const res = await fetch(url, { headers: TN_HEADERS });
+  const res = await tnApiFetch(url, { headers: TN_HEADERS });
   if (!res.ok) return '';                       // 404 = no encontró nada
   const lista = await res.json();
   if (!Array.isArray(lista) || !lista.length) return '';
