@@ -1031,6 +1031,8 @@ const SR_ANTES = [
   [/ aires? acondicionados?( split| frio calor| inverter)? /g, ' ventilador '],
   [/^ (split|splits|climatizador|climatizadores|enfriador|enfriadores|aire frio) $/, ' ventilador '],
   [/ hornos? (pizzeros?|para pizzas?|de pizzas?) /g, ' horno '],
+  // 10/12/2026, panel: "puzzle", "puzle" y "puzzles" no traían nada; en el catálogo se llaman "Rompecabezas".
+  [/ puzz?les? /g, ' rompecabezas '],
 ];
 function srAntes(qNorm) {
   let s = ' ' + qNorm + ' ';
