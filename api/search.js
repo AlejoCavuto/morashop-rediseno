@@ -1012,6 +1012,10 @@ const SR_FRASES = [
   [/ creatinas? (en |de )?(pastillas?|capsulas?|caps) /g, ' creatina capsulas '],
   [/ creatinas? (para )?(mujer|mujeres|femenina|woman) /g, ' woman creatina '],
   [/ proteinas? (de )?nutrex /g, ' nutrex muscle infusion '],
+  // 10/12/2026: "l citrulina", "l carnitina", "l glutamina" (con espacio) no traían nada y "l teanina" se corregía
+  // a "tetina". La "l" suelta sobra; "l arginina" no pasa por acá porque ya trae la L Arginina.
+  [/ l (?=(citrul|carnit|glutam|leucin|teanin|theanin|argin|taurin|tirosin|tyrosin|lisin|lysin))/g, ' '],
+  [/ malato de citrulina /g, ' citrulina malato '],
 ];
 // Frases que se cambian ANTES de buscar (no solo cuando no hubo nada): la búsqueda original sí trae algo, pero es
 // otra cosa. "air fryer" caía en el rubro cocina y la primera era una yogurtera; "freidora sin aceite" traía
