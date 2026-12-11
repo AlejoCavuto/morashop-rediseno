@@ -178,6 +178,7 @@ const SR_TYPE_LABEL = {
   'bananero':           'Bananero',
   'lacteos':            'Lácteos',
   'leches-infantiles':  'Leches infantiles',
+  'cafe':               'Café',
 };
 
 // ============== LACTEOS Y LECHES INFANTILES ==============
@@ -191,6 +192,9 @@ function srTipoPorNombre(nameKey) {
   // Solo si el producto ES leche (el nombre arranca con "Leche"/"Chocolatada") o es de La
   // Serenisima: un whey "Sabor Leche Condensada" sigue siendo proteina.
   if (/^(leches?|chocolatadas?)\b/.test(n) || /\bla serenisima\b/.test(n)) return 'lacteos';
+  // Café (11/12/2026, llegaron Nescafé Gold, Dolce Gusto y Starbucks). Por alias no se puede: "cafe" está adentro de
+  // "cafeina" y de "cafetera", y aparece en barras "sabor café" y en un rompecabezas "Café en París".
+  if (!/\bcafeteras?\b/.test(n) && (/\b(nescafe|dolce gusto|starbucks)\b/.test(n) || /^(cafe|capsulas? (de )?cafe)\b/.test(n))) return 'cafe';
   return null;
 }
 
@@ -202,7 +206,12 @@ const SR_GENERICAS = {
   'leches-infantiles': ['leche', 'leches', 'infantil', 'infantiles', 'formula', 'formulas', 'bebe', 'bebes', 'de', 'para',
     'en', 'polvo', 'maternizada', 'maternizadas', 'lactante', 'lactantes', 'nutrilon', 'profutura', 'nutricia', 'bago',
     'etapa', 'fase', 'inicio', 'continuacion', 'a', 'meses', 'anos', 'ano', '0', '1', '2', '3', '4', '6', '12', '24'],
+  'cafe': ['cafe', 'cafes', 'nestle', 'el', 'la', 'de', 'en', 'para'],
 };
+// Rubros que con la query generica devuelven SOLO el rubro. El buscador de la tienda (layout.tpl, mrNameHit) reordena
+// poniendo primero lo que se LLAMA como lo buscado: "Cafeina ..." tiene " cafe" en el nombre y "Capsulas Dolce Gusto
+// Nescafe" no, asi que las cafeinas pasaban por encima del cafe. Lacteos no lo necesita: ahi la tienda no reordena.
+const SR_SOLO_RUBRO = new Set(['cafe']);
 // lacteos incluye las leches infantiles (van despues de las comunes); al reves no.
 const SR_TYPE_FAMILY = { 'lacteos': ['leches-infantiles'] };
 
@@ -217,6 +226,9 @@ function srTipoPorQuery(qNorm) {
   }
   // "dulce de leche", "cafe con leche" y "sacaleche" son otra cosa
   if (has(['leche', 'leches', 'lacteo', 'lacteos', 'chocolatada', 'chocolatadas']) && !has(['dulce', 'cafe', 'sacaleche'])) return 'lacteos';
+  // Solo la query generica ("cafe", "nestle"). "cafe starbucks" o "barra sabor cafe" siguen la busqueda comun: los
+  // productos del rubro llevan "cafe" en searchKey (el type), asi que igual aparecen.
+  if (has(['cafe', 'cafes', 'nestle']) && w.every(x => SR_GENERICAS['cafe'].indexOf(x) !== -1)) return 'cafe';
   return null;
 }
 
@@ -310,7 +322,9 @@ const SR_SYNONYMS = [
   // buscar "proteina" siga igual (el indice se queda con el primer grupo de cada raiz).
   ['proteica', 'proteico', 'protein', 'proteina'],
   // el de Ena se llama "Trans Resverastrol": buscando "resveratrol" no salía (20/10/2026)
-  ['resveratrol', 'resverastrol']
+  ['resveratrol', 'resverastrol'],
+  // 11/12/2026: la cápsula se llama "Au Lait"; buscando "cafe con leche" salía solo la descremada
+  ['cafe con leche', 'au lait']
 ];
 
 // raiz del termino -> todas las raices de su grupo (incluida la propia)
@@ -811,6 +825,7 @@ function rankSearch(index, q, limit) {
       if (e && e !== etapa) continue;
     }
     const typeRank = !typeHit ? 2 : (p.types[0] === typeHit ? 0 : (familia.indexOf(p.types[0]) !== -1 ? 1 : 2));
+    if (generica && typeRank === 2 && SR_SOLO_RUBRO.has(typeHit)) continue;
     const inKey = srContiene(p.searchKey, qNorm);
     // Terminos de <=4 letras se comparan como PALABRA COMPLETA: "bar" no debe
     // matchear "barbacoa" ni "gom" traer "goma". Los largos van por substring.
@@ -949,6 +964,8 @@ const SR_NO_CORREGIR = new Set([
   // un teclado; dao, la enzima, -> "day", los alfajores Day By Day)
   'avena', 'avenas', 'pringles', 'dao',
   'combo', 'combos',      // no se venden (dueño, 4/11/2026): sin esto se corregían a "como" o "comb"
+  // 11/12/2026: se corregía a "espresso" y mostraba cápsulas Dolce Gusto, que no entran en una Nespresso
+  'nespresso',
 ]);
 
 // Formas que la gente escribe y el catalogo no: marcas pegadas ("labsnutrition"), errores que
@@ -985,6 +1002,8 @@ const SR_REESCRIBIR = {
   'malate': 'malato', 'bns': 'bsn', 'pree': 'pre entreno', 'asha': 'ashwagandha',
   'oulet': 'outlet', 'aulet': 'outlet', 'outled': 'outlet', 'micronized': 'micronizada',
   'minipimer': 'licuadora de mano', 'epson': 'epsom',
+  // 11/12/2026, café
+  'dolcegusto': 'dolce gusto', 'kitkat': 'kit kat',
 };
 // Frases: "ganador de peso" (los productos dicen "ganador de masa"), "proteina mutant mass" (el ganador se
 // llama asi, sin "proteina"), "creatina por kilo" (dicen "1 kg"; "medio kilo" no se toca) y "omega 3 6 9".
@@ -1016,6 +1035,8 @@ const SR_FRASES = [
   // a "tetina". La "l" suelta sobra; "l arginina" no pasa por acá porque ya trae la L Arginina.
   [/ l (?=(citrul|carnit|glutam|leucin|teanin|theanin|argin|taurin|tirosin|tyrosin|lisin|lysin))/g, ' '],
   [/ malato de citrulina /g, ' citrulina malato '],
+  // 11/12/2026: no hay café molido ni en grano; se muestra el café que hay
+  [/ cafes? (molidos?|en granos?|de granos?|tostados?|torrados?) /g, ' cafe '],
 ];
 // Frases que se cambian ANTES de buscar (no solo cuando no hubo nada): la búsqueda original sí trae algo, pero es
 // otra cosa. "air fryer" caía en el rubro cocina y la primera era una yogurtera; "freidora sin aceite" traía
@@ -1037,6 +1058,15 @@ const SR_ANTES = [
   [/ hornos? (pizzeros?|para pizzas?|de pizzas?) /g, ' horno '],
   // 10/12/2026, panel: "puzzle", "puzle" y "puzzles" no traían nada; en el catálogo se llaman "Rompecabezas".
   [/ puzz?les? /g, ' rompecabezas '],
+  // 11/12/2026, café. Las cápsulas que hay son todas Dolce Gusto, y el café instantáneo es el Nescafé Gold: "capsulas de
+  // cafe" traía 2 (las demás no dicen "café") y "cafe soluble", nada. "capuchino" traía solo una cafetera (la cápsula
+  // dice "Cappuccino"), "expreso" la cafetera "Expreso" y "cortado" las cortadoras de pelo.
+  [/ (capsulas? (de )?cafes?|cafes? (en )?capsulas?) /g, ' dolce gusto '],
+  [/ dolce gusto( .*)? dolce gusto /, ' dolce gusto$1 '],   // "capsulas de cafe dolce gusto"
+  [/ cafes? (instantaneos?|solubles?) /g, ' nescafe gold '],
+  [/ (capuchinos?|capuccinos?|capucinos?|cappucinos?) /g, ' cappuccino '],
+  [/ expresos? /g, ' espresso '],
+  [/^ cortados? $/, ' cafe cortado '],
 ];
 function srAntes(qNorm) {
   let s = ' ' + qNorm + ' ';
