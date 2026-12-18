@@ -73,6 +73,9 @@ function srNorm(s) {
     .trim();
 }
 
+// Las formas de escribir USB-C en nombres y búsquedas (ver SR_ANTES). Sin /g: hydrateItem la usa con .test().
+const SR_TIPO_C_RE = / (?:usb[- ]?(?:tipo[- ]?)?c|usb[- ]?typec|tipo[- ]?c|type[- ]?c|typec|tipoc|usbc)(?![a-z0-9])/;
+
 // Hash determinístico estilo Java String.hashCode — misma fórmula que el prototipo
 function srSeed(p) {
   const s = ((p.brand || '') + (p.name || '')).toLowerCase();
@@ -179,6 +182,7 @@ const SR_TYPE_LABEL = {
   'lacteos':            'Lácteos',
   'leches-infantiles':  'Leches infantiles',
   'cafe':               'Café',
+  'mascotas':           'Mascotas',
 };
 
 // ============== LACTEOS Y LECHES INFANTILES ==============
@@ -195,6 +199,15 @@ function srTipoPorNombre(nameKey) {
   // Café (11/12/2026, llegaron Nescafé Gold, Dolce Gusto y Starbucks). Por alias no se puede: "cafe" está adentro de
   // "cafeina" y de "cafetera", y aparece en barras "sabor café" y en un rompecabezas "Café en París".
   if (!/\bcafeteras?\b/.test(n) && (/\b(nescafe|dolce gusto|starbucks)\b/.test(n) || /^(cafe|capsulas? (de )?cafe)\b/.test(n))) return 'cafe';
+  // Mascotas (18/12/2026, llegaron camas, pretales y bebederos Ditron). Por alias no: "gato" está en unos auriculares
+  // "Orejas De Gato", y "perro" en el vino Perro Callejero y en un peluche.
+  if (/\b(mascotas?|perros?|pretal|cuchas?|bebederos?|bebedor|comederos?|rascador)\b/.test(n) && !/^vino\b|\b(plush|peluches?)\b/.test(n)) return 'mascotas';
+  // "Apósito ... Con Gel" caía en geles por el alias 'gel' (antes, en quemadores por 'cla' de "Clásico").
+  if (/^apositos?\b/.test(n)) return 'panales-absorbentes';
+  // Aparatos Ditron con "gel" o "snacks" en el nombre: si no, salían buscando "gelatina" o "barra integra".
+  if (/^cabina\b.*\bunas\b/.test(n)) return 'cuidado-personal';
+  if (/^maquina para hacer (gofres|waffles)\b/.test(n)) return 'cocina-electrica';
+  if (/^dispenser\b.*\bjabon\b/.test(n)) return 'bano-espejos';
   return null;
 }
 
@@ -207,11 +220,14 @@ const SR_GENERICAS = {
     'en', 'polvo', 'maternizada', 'maternizadas', 'lactante', 'lactantes', 'nutrilon', 'profutura', 'nutricia', 'bago',
     'etapa', 'fase', 'inicio', 'continuacion', 'a', 'meses', 'anos', 'ano', '0', '1', '2', '3', '4', '6', '12', '24'],
   'cafe': ['cafe', 'cafes', 'nestle', 'el', 'la', 'de', 'en', 'para'],
+  'mascotas': ['mascota', 'mascotas', 'perro', 'perros', 'perrito', 'perritos', 'gato', 'gatos', 'gatito', 'gatitos', 'cachorro',
+    'cachorros', 'para', 'de', 'mi', 'el', 'la', 'los', 'las', 'y', 'accesorios', 'articulos', 'cosas'],
 };
 // Rubros que con la query generica devuelven SOLO el rubro. El buscador de la tienda (layout.tpl, mrNameHit) reordena
 // poniendo primero lo que se LLAMA como lo buscado: "Cafeina ..." tiene " cafe" en el nombre y "Capsulas Dolce Gusto
 // Nescafe" no, asi que las cafeinas pasaban por encima del cafe. Lacteos no lo necesita: ahi la tienda no reordena.
-const SR_SOLO_RUBRO = new Set(['cafe']);
+// Mascotas: buscando "perro" subían el vino Perro Callejero y, con "gato", los auriculares "Orejas De Gato".
+const SR_SOLO_RUBRO = new Set(['cafe', 'mascotas']);
 // lacteos incluye las leches infantiles (van despues de las comunes); al reves no.
 const SR_TYPE_FAMILY = { 'lacteos': ['leches-infantiles'] };
 
@@ -229,6 +245,9 @@ function srTipoPorQuery(qNorm) {
   // Solo la query generica ("cafe", "nestle"). "cafe starbucks" o "barra sabor cafe" siguen la busqueda comun: los
   // productos del rubro llevan "cafe" en searchKey (el type), asi que igual aparecen.
   if (has(['cafe', 'cafes', 'nestle']) && w.every(x => SR_GENERICAS['cafe'].indexOf(x) !== -1)) return 'cafe';
+  // Igual que el café: solo la query genérica ("perro", "cosas para gatos"); "cama perro" sigue la búsqueda común.
+  if (has(['mascota', 'mascotas', 'perro', 'perros', 'perrito', 'perritos', 'gato', 'gatos', 'gatito', 'gatitos', 'cachorro', 'cachorros']) &&
+      w.every(x => SR_GENERICAS['mascotas'].indexOf(x) !== -1)) return 'mascotas';
   return null;
 }
 
@@ -324,7 +343,10 @@ const SR_SYNONYMS = [
   // el de Ena se llama "Trans Resverastrol": buscando "resveratrol" no salía (20/10/2026)
   ['resveratrol', 'resverastrol'],
   // 11/12/2026: la cápsula se llama "Au Lait"; buscando "cafe con leche" salía solo la descremada
-  ['cafe con leche', 'au lait']
+  ['cafe con leche', 'au lait'],
+  // 18/12/2026, Ditron: las camas y correas dicen "Mascotas" y no "perro"; los secamanos se llaman de las dos formas
+  ['perro', 'mascota', 'gato'],
+  ['secamanos', 'secador de manos']
 ];
 
 // raiz del termino -> todas las raices de su grupo (incluida la propia)
@@ -374,7 +396,8 @@ function srMatchedType(qNorm) {
 function inferType(name, categoryName) {
   const porNombre = srTipoPorNombre(srNorm(name));
   if (porNombre) return porNombre;
-  const hay = srNorm((name || '') + ' ' + (categoryName || ''));
+  // "carbon" (parrillas y filtros Ditron, 18/12/2026) contiene el alias 'carbo' de los carbohidratos
+  const hay = srNorm((name || '') + ' ' + (categoryName || '')).replace(/\bcarbon(es)?\b/g, ' ');
   if (!hay) return null;
   // Match al primer type cuyo alias aparezca en el hay-string
   for (const type in SR_TYPE_ALIASES) {
@@ -382,8 +405,9 @@ function inferType(name, categoryName) {
     for (let i = 0; i < aliases.length; i++) {
       const a = srNorm(aliases[i]);
       if (!a) continue;
-      // matching simple por palabra-prefijo dentro del haystack
-      if (hay.indexOf(a) !== -1) return type;
+      // Los alias de 3 letras o menos van como palabra entera (18/12/2026): 'ron' estaba adentro de "Ditron" y los 573
+      // productos Ditron caían en destilados (buscando "whisky" salían cables), 'gin' en "Ginseng" y 'cla' en "Teclado".
+      if (a.length <= 3 ? (' ' + hay + ' ').indexOf(' ' + a + ' ') !== -1 : hay.indexOf(a) !== -1) return type;
     }
   }
   return null;
@@ -516,7 +540,8 @@ function hydrateItem(raw) {
   const types = inferred ? [inferred] : [];
   const brandKey = srNorm(raw.brand);
   const nameKey = srNorm(raw.name);
-  const searchKey = srNorm(raw.brand + ' ' + raw.name + ' ' + types.join(' ') + ' ' + raw.categoryName);
+  const tipoC = SR_TIPO_C_RE.test(' ' + nameKey.replace(/[^a-z0-9 -]/g, ' ') + ' ') ? ' tipo c' : '';
+  const searchKey = srNorm(raw.brand + ' ' + raw.name + ' ' + types.join(' ') + ' ' + raw.categoryName + tipoC);
   const stemKey = srStemPhrase(searchKey);
   const nameStemKey = srStemPhrase(nameKey);
   const item = {
@@ -817,6 +842,8 @@ function rankSearch(index, q, limit) {
   const familia = typeHit ? [typeHit].concat(SR_TYPE_FAMILY[typeHit] || []) : [];
   const generica = estricto && qNorm.split(' ').every(w => SR_GENERICAS[typeHit].indexOf(w) !== -1);
   const etapa = srEtapaQuery(qNorm);
+  // Solo el rubro, si hay algo del rubro con stock: sin camas de perro, "perro" vuelve a buscar por nombre.
+  const soloRubro = generica && SR_SOLO_RUBRO.has(typeHit) && index.some(p => familia.indexOf(p.types[0]) !== -1);
 
   for (let i = 0; i < index.length; i++) {
     const p = index[i];
@@ -825,7 +852,7 @@ function rankSearch(index, q, limit) {
       if (e && e !== etapa) continue;
     }
     const typeRank = !typeHit ? 2 : (p.types[0] === typeHit ? 0 : (familia.indexOf(p.types[0]) !== -1 ? 1 : 2));
-    if (generica && typeRank === 2 && SR_SOLO_RUBRO.has(typeHit)) continue;
+    if (soloRubro && typeRank === 2) continue;
     const inKey = srContiene(p.searchKey, qNorm);
     // Terminos de <=4 letras se comparan como PALABRA COMPLETA: "bar" no debe
     // matchear "barbacoa" ni "gom" traer "goma". Los largos van por substring.
@@ -1067,6 +1094,11 @@ const SR_ANTES = [
   [/ (capuchinos?|capuccinos?|capucinos?|cappucinos?) /g, ' cappuccino '],
   [/ expresos? /g, ' espresso '],
   [/^ cortados? $/, ' cafe cortado '],
+  // 18/12/2026, Ditron. "secador de manos" traía secadores de pelo y una aspiradora antes que los 6 "Secamanos" (el
+  // sinónimo trae también los que dicen "Secador De Manos"). Los cables y cargadores dicen "Usb C", "Usb-c", "Tipo C",
+  // "Tipoc" o "Usb-typec": la búsqueda pasa a "tipo c" y hydrateItem le suma "tipo c" a todos esos nombres.
+  [/ secador(es)? (de|para) (las )?manos /g, ' secamanos '],
+  [SR_TIPO_C_RE, ' tipo c '],
 ];
 function srAntes(qNorm) {
   let s = ' ' + qNorm + ' ';
